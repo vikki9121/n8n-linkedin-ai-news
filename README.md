@@ -4,6 +4,8 @@ A self-hosted n8n pipeline that finds AI and data-engineering news, checks that 
 
 Built and run on my laptop with Docker. Posts go out at most 3 times a week, at most once a day, between 09:00 and 21:00 IST.
 
+![Architecture](docs/architecture.svg)
+
 ## How it works
 
 ```
