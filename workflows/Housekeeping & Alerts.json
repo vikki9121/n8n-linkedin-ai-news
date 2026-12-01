@@ -1,0 +1,519 @@
+{
+  "name": "Housekeeping & Alerts",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1b0ef286-6b2a-43d4-a7d7-5fa7be0205a2"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turn the failed run into one Log row.\nconst e = $input.first().json;\nconst msg = e.execution?.error?.message || e.trigger?.error?.message || 'unknown error';\nreturn [{ json: {\n  timestamp: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }),\n  workflow: e.workflow?.name || 'unknown',\n  story: 'node: ' + (e.execution?.lastNodeExecuted || '?') + (e.execution?.url ? '  run: ' + e.execution.url : ''),\n  outcome: 'ERROR',\n  reason: String(msg).slice(0, 400),\n} }];"
+      },
+      "name": "Error log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "20342a82-3a55-45ab-b392-aa0e8964c32c"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append error to Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "ef60bbc1-c1f2-4e0b-afe3-88aec2ec472f",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      },
+      "name": "When n8n starts",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        304
+      ],
+      "id": "964730b8-89a6-4c54-ad51-73c204407827"
+    },
+    {
+      "parameters": {
+        "amount": 3,
+        "unit": "minutes"
+      },
+      "name": "Wait 3 min",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        304
+      ],
+      "id": "3910d13a-0ce9-423f-92ea-3f107ca1909b",
+      "webhookId": "6e2a7f84-67d2-4f8c-91dc-7cdffdc1bdc3"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        464
+      ],
+      "id": "5bdc1091-8555-424f-ba98-b063040b5cb0"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Housekeeping runs at most once per day (IST). Saved only when the workflow is published.\nconst s = $getWorkflowStaticData('global');\nconst today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });\nif (s.lastRunDate === today) return [];\ns.lastRunDate = today;\nreturn [{ json: { today } }];"
+      },
+      "name": "Ran today?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        384
+      ],
+      "id": "4f6cc36f-1f9d-484e-b7b7-670d52619264"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== HOUSEKEEPING SETTINGS =====\n// When you reconnect LinkedIn in n8n, change linkedinConnectedOn to that day's date.\nreturn [{ json: {\n  linkedinConnectedOn: '2026-11-30',   // date the LinkedIn credential was last connected\n  linkedinWarnAfterDays: 50,           // LinkedIn tokens last 60 days; warn from day 50\n  seenKeepDays: 60,                    // delete Seen rows older than this\n} }];"
+      },
+      "name": "Settings",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        384
+      ],
+      "id": "4ab2aa76-6ae3-43cd-9147-304d5c3f04f7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Settings').first().json;\nconst days = Math.floor((Date.now() - Date.parse(c.linkedinConnectedOn + 'T00:00:00+05:30')) / 86400e3);\nif (days < c.linkedinWarnAfterDays) return [];\nconst left = 60 - days;\nreturn [{ json: {\n  timestamp: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }),\n  workflow: 'Housekeeping',\n  story: 'LinkedIn connection',\n  outcome: 'WARNING',\n  reason: left > 0\n    ? `LinkedIn sign-in expires in about ${left} days. In n8n: Credentials > LinkedIn > Reconnect, then update linkedinConnectedOn in Housekeeping > Settings.`\n    : `LinkedIn sign-in has probably EXPIRED (${days} days old). Reconnect it in n8n Credentials, then update linkedinConnectedOn.`,\n} }];"
+      },
+      "name": "LinkedIn token check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        256
+      ],
+      "id": "bb283a99-71ee-4bcb-b13f-52a394c1dd2e"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Append warning to Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1104,
+        256
+      ],
+      "id": "0e48c94b-e783-43bc-b962-102f10a703a6",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seen",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Read Seen",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        496
+      ],
+      "id": "1473cd19-b99a-495b-80d4-969fe0736c86",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Seen rows are added in date order, so old rows are at the top.\n// Count the old rows from the top; they are deleted in one go.\nconst keep = $('Settings').first().json.seenKeepDays;\nconst cutoff = Date.now() - keep * 86400e3;\nconst rows = $input.all().map(i => i.json).filter(r => r.key);\nlet n = 0;\nfor (const r of rows) {\n  const t = Date.parse(String(r.first_seen_at).replace(' ', 'T'));\n  if (!isNaN(t) && t < cutoff) n++; else break;\n}\nif (n === 0) return [];\nreturn [{ json: { deleteCount: n, totalRows: rows.length } }];"
+      },
+      "name": "Count old Seen rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        496
+      ],
+      "id": "f507c1b9-3667-4253-b697-79c0ee4454f1"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seen",
+          "mode": "name"
+        },
+        "numberToDelete": "={{ $json.deleteCount }}"
+      },
+      "name": "Delete old Seen rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1328,
+        496
+      ],
+      "id": "ca92de29-1a16-490f-8b3c-4f24b01d2e40",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const c = $('Count old Seen rows').first().json;\nreturn [{ json: { timestamp: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }), workflow: 'Housekeeping', story: 'Seen tab',\n  outcome: 'cleaned', reason: `deleted ${c.deleteCount} rows older than ${$('Settings').first().json.seenKeepDays} days` } }];"
+      },
+      "name": "Cleanup log row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        496
+      ],
+      "id": "d11f5b6b-350e-4602-b3fc-b21c09df5e18"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "story",
+              "displayName": "story",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "outcome",
+              "displayName": "outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append cleanup to Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1760,
+        496
+      ],
+      "id": "4cf9141f-cce0-41c8-94d6-b530888c5186",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Error log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error log row": {
+      "main": [
+        [
+          {
+            "node": "Append error to Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When n8n starts": {
+      "main": [
+        [
+          {
+            "node": "Wait 3 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 3 min": {
+      "main": [
+        [
+          {
+            "node": "Ran today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Ran today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ran today?": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn token check",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn token check": {
+      "main": [
+        [
+          {
+            "node": "Append warning to Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Seen": {
+      "main": [
+        [
+          {
+            "node": "Count old Seen rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count old Seen rows": {
+      "main": [
+        [
+          {
+            "node": "Delete old Seen rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete old Seen rows": {
+      "main": [
+        [
+          {
+            "node": "Cleanup log row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup log row": {
+      "main": [
+        [
+          {
+            "node": "Append cleanup to Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "7773bb61-7640-4927-b1ce-86781fc453c0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3480a1b2f3bd88fe91354087ed664f276ee2bb386c52c68b160326bd4166c23"
+  },
+  "nodeGroups": [],
+  "id": "O3nLvBl3V2gaKQCg",
+  "tags": []
+}

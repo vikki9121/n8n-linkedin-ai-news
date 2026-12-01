@@ -1,0 +1,1674 @@
+{
+  "name": "Collect & Draft",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -384,
+        816
+      ],
+      "id": "78f6e1b4-19c0-41c5-8987-8b6c29266fb8"
+    },
+    {
+      "parameters": {
+        "events": [
+          "init"
+        ]
+      },
+      "name": "When n8n starts",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        -384,
+        1008
+      ],
+      "id": "ff6dd609-2102-4a65-8f86-505df49308b9"
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "minutes"
+      },
+      "name": "Wait 2 min",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -176,
+        1008
+      ],
+      "id": "aafbe5ea-14a8-4ad4-a33d-30d240c62bb2",
+      "webhookId": "e15a623c-2da1-47a6-b0a7-125ccdaad728"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours"
+            }
+          ]
+        }
+      },
+      "name": "Every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -384,
+        1216
+      ],
+      "id": "a4220a16-797b-4d20-9279-aa9b29dc64b1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Let the workflow collect at most once per day (IST).\n// Static data is only saved when the workflow is ACTIVE, not on manual runs.\nconst s = $getWorkflowStaticData('global');\nconst today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });\nif (s.lastRunDate === today) return [];\ns.lastRunDate = today;\nreturn [{ json: { today } }];"
+      },
+      "name": "Ran today?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        48,
+        1104
+      ],
+      "id": "f8fc7e6f-7ced-4521-be01-6accef63d1cd"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== CONFIG: edit feeds and Google News queries here =====\nconst feeds = [\n  { name: 'Microsoft Fabric Blog', url: 'https://blog.fabric.microsoft.com/en-us/blog/feed/', tier: 1, kind: 'rss' },\n  { name: 'Azure service updates', url: 'https://www.microsoft.com/releasecommunications/api/v2/azure/rss', tier: 1, kind: 'rss' },\n  { name: 'Microsoft All things Azure', url: 'https://devblogs.microsoft.com/all-things-azure/feed/', tier: 1, kind: 'rss' },\n  { name: 'InfoQ Azure news', url: 'https://feed.infoq.com/Azure/news/', tier: 1, kind: 'rss' },\n];\nconst queries = [\n  '\"Microsoft Fabric\" AI when:2d',\n  '(\"AI agents\" OR LLM) (\"data engineering\" OR \"data pipeline\") when:2d',\n  '(Databricks OR Snowflake OR \"Azure AI Foundry\") AI when:2d',\n];\nfor (const q of queries) {\n  feeds.push({ name: 'Google News: ' + q, tier: 2, kind: 'gnews',\n    url: `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-US&gl=US&ceid=US:en` });\n}\nreturn feeds.map(f => ({ json: f }));"
+      },
+      "name": "Build feed list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        912
+      ],
+      "id": "0b70725c-fe57-4c5e-b63f-2fa848d05e0c"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "name": "RSS Read",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.1,
+      "position": [
+        592,
+        912
+      ],
+      "id": "6e6d85a0-a572-4f41-b32f-4a126066dd99",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\n$input.all().forEach((item, i) => {\n  const j = item.json;\n  if (!j || !j.title || !j.link) return;            // skip empty / failed feed items\n  const feed = $('Build feed list').itemMatching(i).json;\n  let title = String(j.title).trim(), publisher = feed.name;\n  if (feed.kind === 'gnews') {                      // Google News titles end with \" - Publisher\"\n    const m = title.match(/^(.*) - ([^-]+)$/);\n    if (m) { title = m[1].trim(); publisher = m[2].trim(); }\n  }\n  const norm = title.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\\s+/g, ' ').trim();\n  out.push({ json: { title, url: j.link, publisher, tier: feed.tier, kind: feed.kind,\n    published_at: j.isoDate || j.pubDate,\n    snippet: (j.contentSnippet || '').slice(0, 400), norm } });\n});\nreturn out;"
+      },
+      "name": "Normalise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        912
+      ],
+      "id": "a81d9515-c876-4d78-b9cb-44fa568ca5ee"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seen",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Read Seen",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1040,
+        912
+      ],
+      "id": "62da0917-d79e-4dca-9a98-9afdbbdd9585",
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TrustedSources",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Read TrustedSources",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1264,
+        912
+      ],
+      "id": "fb44854c-423d-4adb-a797-f2ca7d9370ef",
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const STOP = new Set('the a an and or of to in for on with is are new now how by at from as its'.split(' '));\nconst RUMOUR = /\\b(reportedly|rumou?r|leak(ed)?|sources say|according to sources|could be|may launch|is said to)\\b/i;\nconst tok = s => new Set(String(s || '').split(' ').filter(w => w && !STOP.has(w)));\nconst jac = (a, b) => { let i = 0; for (const w of a) if (b.has(w)) i++; return i / ((a.size + b.size - i) || 1); };\nconst cutoff = Date.now() - 48 * 3600e3, month = Date.now() - 30 * 86400e3;\nconst seen = $('Read Seen').all().map(r => r.json).filter(r => r.key);\nconst seenKeys = new Set(seen.map(r => r.key));\nconst seenTitles = seen.filter(r => r.type === 'title' && Date.parse(r.first_seen_at) > month).map(r => tok(r.key));\nconst trusted = new Set();\nfor (const r of $('Read TrustedSources').all().map(r => r.json)) {\n  if (r.name) trusted.add(String(r.name).toLowerCase());\n  if (r.domain) trusted.add(String(r.domain).toLowerCase());\n}\nconst clusters = [];\nfor (const { json: s } of $('Normalise').all()) {\n  if (!(Date.parse(s.published_at) >= cutoff) || seenKeys.has(s.url) || seenKeys.has(s.norm)) continue;\n  const t = tok(s.norm);\n  if (seenTitles.some(x => jac(t, x) >= 0.6)) continue;          // cross-day duplicate\n  let c = clusters.find(c => jac(t, c.t) >= 0.6);\n  if (!c) clusters.push(c = { t, items: [] });\n  c.items.push(s);\n}\nreturn clusters.map(c => {\n  const lead = c.items.find(i => i.tier == 1) || c.items[0];\n  const pubs = new Set(c.items.filter(i => i.tier == 1 || trusted.has(String(i.publisher).toLowerCase())).map(i => i.publisher));\n  const rumour = c.items.some(i => RUMOUR.test(i.title + ' ' + i.snippet));\n  const how = c.items.some(i => i.tier == 1) ? 'tier1' : pubs.size >= 2 ? '2-sources' : (pubs.size === 1 && !rumour) ? 'trusted' : null;\n  return { json: { ...lead, publishers: [...pubs], verifiedHow: how, ok: !!how,\n    reason: how ? '' : rumour ? 'rumour with fewer than 2 trusted sources' : 'no trusted source' } };\n});"
+      },
+      "name": "Filter & verify",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        912
+      ],
+      "id": "73f84ba7-d11b-41b3-8c98-1c196b2e7f86"
+    },
+    {
+      "parameters": {
+        "jsCode": "const ts = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' });\nreturn $input.all().map(({ json: s }) => ({ json: {\n  timestamp: ts,\n  workflow: 'Collect',\n  story: `${s.title} (${s.publisher}) ${s.url}`,\n  outcome: s.ok ? 'passed' : 'rejected',\n  reason: s.ok ? `verified: ${s.verifiedHow}` : s.reason,\n} }));"
+      },
+      "name": "Log rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        816
+      ],
+      "id": "5af36337-ca60-4c59-9665-40942ca09112"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Only REJECTED stories go to Seen now. Passed ones are added after drafting (Phase 5).\nconst ts = new Date().toISOString();\nreturn $input.all().filter(i => !i.json.ok)\n  .map(({ json: s }) => ({ json: { key: s.norm, type: 'title', first_seen_at: ts } }));"
+      },
+      "name": "Seen rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1696,
+        1024
+      ],
+      "id": "2fecba0b-8a59-4336-bbcf-e3e788a94d7e"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "story",
+              "displayName": "story",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "outcome",
+              "displayName": "outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append to Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        816
+      ],
+      "id": "9959fa01-be3f-4887-b141-5a7c84345eda",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seen",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "key",
+              "displayName": "key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "type",
+              "displayName": "type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append to Seen",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1920,
+        1024
+      ],
+      "id": "d9f56233-4e1d-4192-bff5-a627f5a36355",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Collect & Draft\n**Setup (once):**\n1. Every green Google Sheets node → pick **Google Sheets account**.\n2. Download background / Upload card → pick **Google Drive account**.\n3. The 5 *Gemini:* nodes → Credential: **Google Gemini(PaLM) Api**.\n\n**Test:** Run manually (test). New Pending rows appear in Drafts with a card in Drive → LinkedIn cards.\n\nSettings live in the **Config** node.",
+        "height": 360,
+        "width": 420
+      },
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -432,
+        448
+      ],
+      "id": "eb78acc3-bf82-4d72-b1e7-baeb0627ca7d"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== CONFIG: change settings here =====\nreturn [{ json: {\n  sheetId: '1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4',\n  cardsFolderId: '1SwsKpvN3TESe6kz0LLIQAYUQNKhUCIMH',\n  backgroundFileId: '1Q1HCuzB3MGF2nnjV3aYprjeG3kUixU3B',\n  model: 'gemini-flash-lite-latest',     // alias that always points to Google's current Flash model\n  minRelevance: 7,                   // keep stories scored >= this\n  minQuality: 7,                     // every quality score must be >= this\n  queueCap: 6,                       // max Pending drafts / max drafts per 7 days\n  perRun: 2,                         // max new drafts per run\n  authorName: 'Vikki',\n} }];\n"
+      },
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        1104
+      ],
+      "id": "9fea6113-72f2-4de0-8443-2fcc6a3b3482"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Drafts",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Read Drafts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1584,
+        1328
+      ],
+      "id": "10a16599-0ede-49d7-a4c1-e2b1f8a5f86c",
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Queue cap + build ONE Gemini relevance-scoring request for all verified stories.\nconst cfg = $('Config').first().json;\nconst rows = $('Read Drafts').all().map(r => r.json).filter(r => r.ID);\nconst pending = rows.filter(r => r.Status === 'Pending').length;\nconst recent = rows.filter(r => Date.parse(r.CreatedAt) > Date.now() - 7 * 86400e3).length;\nconst slots = Math.max(0, Math.min(cfg.perRun, cfg.queueCap - pending, cfg.queueCap - recent));\nconst ok = $('Filter & verify').all().map(i => i.json).filter(s => s.ok)\n  .sort((a, b) => (a.tier - b.tier) || (Date.parse(b.published_at) - Date.parse(a.published_at)))\n  .slice(0, 25)\n  .map((s, i) => ({ ...s, id: 's' + i }));\nif (!slots || !ok.length) return [];   // queue full or nothing verified: stop here\nconst list = ok.map(s => ({ id: s.id, title: s.title, snippet: s.snippet.slice(0, 300), publisher: s.publisher }));\nconst prompt = `You pick news for a LinkedIn creator who is a data engineer working with Azure, Microsoft Fabric, data pipelines and integration.\nFor each story, score 1-10 how relevant and useful it is to data engineers and data teams (10 = they must know this; 1 = irrelevant, e.g. stock prices, minor regional availability, marketing fluff), and write a one-line angle: what it means for them.\nReturn only JSON: [{\"id\": \"...\", \"score\": 0, \"angle\": \"...\"}]\nStories: ${JSON.stringify(list)}`;\nreturn [{ json: { model: cfg.model, slots, stories: ok,\n  body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } } } }];\n"
+      },
+      "name": "Pick candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        1328
+      ],
+      "id": "831c244f-f9c9-4383-85f5-643d506fffaf"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Config').first().json.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "name": "Gemini: score",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2032,
+        1328
+      ],
+      "id": "a44a8173-eaae-4129-9853-6eeca3b9c1c0",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pnX4ckmKnpDXBoEI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Gemini scores, keep >= minRelevance, Tier 1 first then newest, take `slots`.\nconst cfg = $('Config').first().json;\nconst req = $('Pick candidates').first().json;\nconst parts = ($input.first().json.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought);\nlet scores = [];\ntry { scores = JSON.parse(parts.map(p => p.text).join('').replace(/^```(json)?|```$/g, '').trim()); }\ncatch (e) { throw new Error('Could not parse Gemini scores: ' + parts.map(p => p.text).join('').slice(0, 300)); }\nconst byId = Object.fromEntries(scores.map(s => [s.id, s]));\nreturn req.stories\n  .map(s => ({ ...s, score: Number(byId[s.id]?.score || 0), angle: byId[s.id]?.angle || '' }))\n  .filter(s => s.score >= cfg.minRelevance)\n  .sort((a, b) => (a.tier - b.tier) || (Date.parse(b.published_at) - Date.parse(a.published_at)))\n  .slice(0, req.slots)\n  .map(s => ({ json: s }));\n"
+      },
+      "name": "Pick top",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        1328
+      ],
+      "id": "f72efe5e-985a-4a26-943e-cd16127b386f"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
+            }
+          ]
+        },
+        "options": {
+          "redirect": {
+            "redirect": {
+              "maxRedirects": 5
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "name": "Fetch article",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        1328
+      ],
+      "id": "78ec57f6-42ad-4c1f-9ed5-eb116a858de5",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract article text, then build the drafting request (one per story).\nconst cfg = $('Config').first().json;\nconst stories = $('Pick top').all();\nconst strip = h => String(h || '')\n  .replace(/<(script|style|nav|header|footer|aside|form|noscript|svg)[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<br\\s*\\/?>|<\\/p>|<\\/h\\d>|<\\/li>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '\"').replace(/&#39;|&rsquo;|&lsquo;/g, \"'\")\n  .replace(/&ldquo;|&rdquo;/g, '\"').replace(/&mdash;/g, '—').replace(/&ndash;/g, '–').replace(/&[a-z]+;/g, ' ')\n  .replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim();\nreturn $input.all().map((item, i) => {\n  const s = stories[i].json;\n  const html = typeof item.json.html === 'string' ? item.json.html : (typeof item.json.data === 'string' ? item.json.data : '');\n  const main = (html.match(/<article[\\s\\S]*?<\\/article>/i) || html.match(/<main[\\s\\S]*?<\\/main>/i) || [html])[0];\n  let text = strip(main).slice(0, 6000), notes = [];\n  if (/news\\.google\\.com/.test(s.url) || text.length < 400) {\n    text = `${s.title}\\n${s.snippet}`;\n    notes.push('check link: article text not fetched, draft is based on the headline/snippet; put the real article link in EditedText');\n  }\n  const prompt = `Write a LinkedIn post as ${cfg.authorName}, a data engineer (Azure, Microsoft Fabric, integration). Use only facts from the article.\nStructure:\n- one-line hook (no emoji at the start, no clickbait)\n- 2-3 short lines on what happened\n- 2-3 lines \"my take\" on what this means for data engineers, first person, practical\n- optionally one question to readers\n- then a line with exactly: Source: [LINK]\n- then 3-5 hashtags on one line\nAim for 120-180 words (never under 80). At most one emoji. Plain text only, no markdown, no bold, no bullet symbols.\nNever use: game-changer, revolutionize, unleash, delve, \"in today's fast-paced world\", \"exciting news\". Never invent numbers or quotes.\nAngle to consider: ${s.angle}\nArticle (from ${s.publisher}): ${text}`;\n  return { json: { ...s, articleText: text, notes, model: cfg.model, draftPrompt: prompt,\n    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] } } };\n});\n"
+      },
+      "name": "Build draft prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        1568
+      ],
+      "id": "866fb69f-34eb-443b-8ff6-100b9fd96810"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Config').first().json.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "name": "Gemini: draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1808,
+        1568
+      ],
+      "id": "70874e75-1893-489e-9ab3-3dd63c486d4a",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pnX4ckmKnpDXBoEI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Take the draft and build the quality-check request.\nconst cfg = $('Config').first().json;\nconst prev = $('Build draft prompt').all();\nconst geminiText = j => (j?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim();\nreturn $input.all().map((item, i) => {\n  const s = prev[i].json;\n  const draft = geminiText(item.json);\n  const prompt = `Score this LinkedIn post 1-10 for accuracy_vs_article (no claims beyond the article), on_topic (useful to data engineers), clarity, and not_cringe (no hype, no clichés), and list concrete issues.\nReturn only JSON: {\"accuracy_vs_article\":0,\"on_topic\":0,\"clarity\":0,\"not_cringe\":0,\"issues\":[\"...\"]}\nARTICLE: ${s.articleText}\nPOST: ${draft}`;\n  return { json: { ...s, draft1: draft,\n    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } } } };\n});\n"
+      },
+      "name": "Build check prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2032,
+        1568
+      ],
+      "id": "cdff3d21-bb41-414c-a537-0c48f229ff08"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Config').first().json.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "name": "Gemini: check",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2256,
+        1568
+      ],
+      "id": "4b1df610-4e74-4006-8a43-f7a7fd4ff77f",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pnX4ckmKnpDXBoEI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Score check + code checks. If draft 1 fails, build a redraft request.\n// (Passing drafts get a tiny no-op request so the flow stays a straight line.)\nconst cfg = $('Config').first().json;\nconst prev = $('Build check prompt').all();\nconst geminiText = j => (j?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim();\nconst BANNED = /game[- ]changer|revolutioni[sz]e|unleash|delve|fast-paced world|exciting news/i;\nfunction judge(draft, resp) {\n  const issues = [];\n  let q = {};\n  try { q = JSON.parse(geminiText(resp).replace(/^```(json)?|```$/g, '').trim()); } catch (e) { issues.push('quality check unreadable'); }\n  const keys = ['accuracy_vs_article', 'on_topic', 'clarity', 'not_cringe'];\n  const scores = keys.map(k => Number(q[k] || 0));\n  keys.forEach((k, n) => { if (scores[n] < cfg.minQuality) issues.push(`${k} score ${scores[n]}`); });\n  const words = draft.split(/\\s+/).filter(Boolean).length;\n    if (words < 70 || words > 230) issues.push(`length ${words} words (needs 70-230)`);\n  if (BANNED.test(draft)) issues.push('uses a banned word');\n  if (!draft) issues.push('empty draft');\n  return { pass: issues.length === 0, issues: [...issues, ...(q.issues || [])], quality: Math.min(...scores) };\n}\nreturn $input.all().map((item, i) => {\n  const s = prev[i].json;\n  const r = judge(s.draft1, item.json);\n  const prompt = r.pass ? 'Reply with the single word OK.'\n    : `${s.draftPrompt}\\n\\nYour previous draft had these problems: ${r.issues.join('; ')}.\\nPrevious draft:\\n${s.draft1}\\n\\nWrite an improved version that fixes them.`;\n  return { json: { ...s, check1: r, body: { contents: [{ role: 'user', parts: [{ text: prompt }] }] } } };\n});\n"
+      },
+      "name": "Evaluate draft 1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        1568
+      ],
+      "id": "c14e9699-2e31-42e6-97a2-40800e38b21a"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Config').first().json.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "name": "Gemini: redraft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1584,
+        1808
+      ],
+      "id": "87e54a06-0c67-4f1a-84e8-cf5d947da6a8",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pnX4ckmKnpDXBoEI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const prev = $('Evaluate draft 1').all();\nconst geminiText = j => (j?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim();\nreturn $input.all().map((item, i) => {\n  const s = prev[i].json;\n  const draft2 = s.check1.pass ? '' : geminiText(item.json);\n  const prompt = s.check1.pass ? 'Reply with the JSON {}.' :\n`Score this LinkedIn post 1-10 for accuracy_vs_article (no claims beyond the article), on_topic (useful to data engineers), clarity, and not_cringe (no hype, no clichés), and list concrete issues.\nReturn only JSON: {\"accuracy_vs_article\":0,\"on_topic\":0,\"clarity\":0,\"not_cringe\":0,\"issues\":[\"...\"]}\nARTICLE: ${s.articleText}\nPOST: ${draft2}`;\n  return { json: { ...s, draft2,\n    body: { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } } } };\n});\n"
+      },
+      "name": "Build check 2 prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        1808
+      ],
+      "id": "8efc7200-25cd-40a2-86d3-c8e0ec46d7e1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Config').first().json.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          },
+          "timeout": 120000
+        }
+      },
+      "name": "Gemini: check 2",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2032,
+        1808
+      ],
+      "id": "8f2d240e-6cb2-4fd8-a7c2-44e6b3e583b0",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pnX4ckmKnpDXBoEI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep draft 1 if it passed, else draft 2 if it passed, else mark keep=false. Add card text.\nconst cfg = $('Config').first().json;\nconst prev = $('Build check 2 prompt').all();\nconst geminiText = j => (j?.candidates?.[0]?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join('').trim();\nconst BANNED = /game[- ]changer|revolutioni[sz]e|unleash|delve|fast-paced world|exciting news/i;\nconst out = [];\n$input.all().forEach((item, i) => {\n  const s = prev[i].json;\n  let draft = null, quality = s.check1.quality, notes = [...s.notes];\n  if (s.check1.pass) draft = s.draft1;\n  else {\n    let q = {}; try { q = JSON.parse(geminiText(item.json).replace(/^```(json)?|```$/g, '').trim()); } catch (e) {}\n    const sc = ['accuracy_vs_article', 'on_topic', 'clarity', 'not_cringe'].map(k => Number(q[k] || 0));\n    const words = s.draft2.split(/\\s+/).filter(Boolean).length;\n    const ok = sc.every(x => x >= cfg.minQuality) && words >= 70 && words <= 230 && !BANNED.test(s.draft2);\n    if (ok) { draft = s.draft2; quality = Math.min(...sc); notes.push('redrafted once'); }\n  }\n  if (!draft) { out.push({ json: { ...s, keep: false } }); return; }\n  const lines = draft.split('\\n');\n  const si = lines.findIndex(l => /^[\\s*_]*source\\s*:/i.test(l) || l.includes('[LINK]'));\n  const srcLine = 'Source: ' + s.url;\n  if (si >= 0) lines[si] = srcLine;\n  else { const hi = lines.findIndex(l => /^\\s*#\\w/.test(l)); if (hi >= 0) lines.splice(hi, 0, srcLine); else lines.push(srcLine); }\n  const post = lines.join('\\n');\n  const tw = s.title.replace(/\\s+[|–-]\\s+[^|–]*$/, '').split(/\\s+/).filter(Boolean);\n  let headline = '';\n  for (const w of tw) {\n    if ((headline + ' ' + w).trim().length > 56) { headline += '…'; break; }\n    headline = (headline + ' ' + w).trim();\n  }\n  const hash = [...s.url].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36).slice(0, 5);\n  const stamp = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).replace(/\\D/g, '').slice(0, 12);\n  out.push({ json: { ...s, post, quality, notes, headline, source: `Source · ${s.publisher}`, id: `${stamp}-${hash}`, keep: true } });\n});\nreturn out;"
+      },
+      "name": "Final pick",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        1808
+      ],
+      "id": "535ca9be-2f00-48e6-8c91-a05305d9fdc9"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log stories whose drafts failed the quality check twice.\nconst ts = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' });\nreturn $input.all().map(i => i.json).filter(s => !s.keep).map(s => ({ json: {\n  timestamp: ts, workflow: 'Collect', story: `${s.title} (${s.publisher}) ${s.url}`,\n  outcome: 'dropped', reason: 'failed quality check twice: ' + s.check1.issues.join('; ') } }));"
+      },
+      "name": "Drop log rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        2016
+      ],
+      "id": "3b868781-1c18-4e6e-9540-2be0882c2f09"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "name": "Append drops to Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2688,
+        2016
+      ],
+      "id": "22cab024-d50c-451b-b5d1-98129a2baed8",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "1Q1HCuzB3MGF2nnjV3aYprjeG3kUixU3B",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "name": "Download background",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1584,
+        2256
+      ],
+      "id": "5f581c87-2a4e-4ebd-91a0-7f3980f7c50f",
+      "executeOnce": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "LWoSBslIxoYEOuuM",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Give every draft its own copy of the background image.\nconst bg = $('Download background').first().binary;\nreturn $('Kept only').all().map(i => ({ json: i.json, binary: { data: bg.data } }));\n"
+      },
+      "name": "Attach background",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1808,
+        2256
+      ],
+      "id": "25070b68-1ddd-464e-8273-6c4676278060"
+    },
+    {
+      "parameters": {
+        "operation": "multiStep",
+        "operations": {
+          "operations": [
+            {
+              "operation": "text",
+              "text": "={{ $json.headline }}",
+              "fontSize": 88,
+              "fontColor": "#FFFFFF",
+              "positionX": 96,
+              "positionY": 550,
+              "lineLength": 20,
+              "font": "/usr/share/fonts/custom/SpaceGrotesk-Bold.ttf"
+            },
+            {
+              "operation": "text",
+              "text": "={{ $json.source }}",
+              "fontSize": 28,
+              "fontColor": "#F3F4F6",
+              "positionX": 136,
+              "positionY": 1050,
+              "font": "/usr/share/fonts/custom/Inter_18pt-SemiBold.ttf"
+            }
+          ]
+        },
+        "options": {
+          "fileName": "={{ $json.id }}.png",
+          "format": "png"
+        }
+      },
+      "name": "Draw card",
+      "type": "n8n-nodes-base.editImage",
+      "typeVersion": 1,
+      "position": [
+        2032,
+        2256
+      ],
+      "id": "b0a75224-d685-4c65-85fe-bbde6361e678"
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.id }}.png",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1SwsKpvN3TESe6kz0LLIQAYUQNKhUCIMH",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "name": "Upload card",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        2256,
+        2256
+      ],
+      "id": "9cff8eb5-2fb2-453e-a876-be3967af7f0a",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "LWoSBslIxoYEOuuM",
+          "name": "Google Drive account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Build the Drafts row (uploaded card id comes from the upload node, same order).\nconst items = $('Attach background').all();\nreturn $input.all().map((up, i) => {\n  const s = items[i].json;\n  const notes = [...s.notes];\n  const fileId = up.json && up.json.id;\n  if (!fileId) notes.push('card upload failed: add an image link to ImageURL by hand, or leave empty for a text-only post');\n  return { json: {\n    ID: s.id,\n    CreatedAt: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }),\n    StoryTitle: s.title,\n    SourceURL: s.url,\n    Publisher: s.publisher,\n    VerifiedHow: s.verifiedHow,\n    RelevanceScore: s.score,\n    QualityScore: s.quality,\n    Draft: s.post,\n    EditedText: '',\n    ImageURL: fileId ? `https://drive.google.com/file/d/${fileId}/view` : '',\n    Status: 'Pending',\n    ApprovedAt: '', PostNow: '', PostedAt: '', LinkedInPostId: '',\n    Notes: notes.join(' | '),\n  } };\n});\n"
+      },
+      "name": "Drafts row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        2256
+      ],
+      "id": "5db7efca-b9f4-461b-a89a-947d5210f038"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Drafts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CreatedAt",
+              "displayName": "CreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "StoryTitle",
+              "displayName": "StoryTitle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SourceURL",
+              "displayName": "SourceURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Publisher",
+              "displayName": "Publisher",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "VerifiedHow",
+              "displayName": "VerifiedHow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "RelevanceScore",
+              "displayName": "RelevanceScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "QualityScore",
+              "displayName": "QualityScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Draft",
+              "displayName": "Draft",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "EditedText",
+              "displayName": "EditedText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ImageURL",
+              "displayName": "ImageURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ApprovedAt",
+              "displayName": "ApprovedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostNow",
+              "displayName": "PostNow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostedAt",
+              "displayName": "PostedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LinkedInPostId",
+              "displayName": "LinkedInPostId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append to Drafts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2688,
+        2256
+      ],
+      "id": "f265bf2f-b191-4f71-8672-168933084dbc",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Mark drafted stories as seen (url + title), so they are never drafted again.\nconst ts = new Date().toISOString();\nconst out = [];\nfor (const s of $('Kept only').all().map(i => i.json)) {\n  out.push({ json: { key: s.url, type: 'url', first_seen_at: ts } });\n  out.push({ json: { key: s.norm, type: 'title', first_seen_at: ts } });\n}\nreturn out;\n"
+      },
+      "name": "Seen rows (drafted)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        2256
+      ],
+      "id": "37275134-74c0-4697-be90-904782fb0664"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Seen",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "key",
+              "displayName": "key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "type",
+              "displayName": "type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "first_seen_at",
+              "displayName": "first_seen_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Append drafted to Seen",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3136,
+        2256
+      ],
+      "id": "d3cae7a2-c34a-401d-96cc-068ea772b1b1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().filter(i => i.json.keep);"
+      },
+      "name": "Kept only",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        1808
+      ],
+      "id": "197e7206-a90f-4c3b-9ff2-1ae187a6eff4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When n8n starts": {
+      "main": [
+        [
+          {
+            "node": "Wait 2 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 2 min": {
+      "main": [
+        [
+          {
+            "node": "Ran today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every hour": {
+      "main": [
+        [
+          {
+            "node": "Ran today?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ran today?": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build feed list": {
+      "main": [
+        [
+          {
+            "node": "RSS Read",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RSS Read": {
+      "main": [
+        [
+          {
+            "node": "Normalise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalise": {
+      "main": [
+        [
+          {
+            "node": "Read Seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Seen": {
+      "main": [
+        [
+          {
+            "node": "Read TrustedSources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read TrustedSources": {
+      "main": [
+        [
+          {
+            "node": "Filter & verify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter & verify": {
+      "main": [
+        [
+          {
+            "node": "Log rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Seen rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seen rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Build feed list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Drafts": {
+      "main": [
+        [
+          {
+            "node": "Pick candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick candidates": {
+      "main": [
+        [
+          {
+            "node": "Gemini: score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: score": {
+      "main": [
+        [
+          {
+            "node": "Pick top",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick top": {
+      "main": [
+        [
+          {
+            "node": "Fetch article",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch article": {
+      "main": [
+        [
+          {
+            "node": "Build draft prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build draft prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini: draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: draft": {
+      "main": [
+        [
+          {
+            "node": "Build check prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build check prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini: check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: check": {
+      "main": [
+        [
+          {
+            "node": "Evaluate draft 1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate draft 1": {
+      "main": [
+        [
+          {
+            "node": "Gemini: redraft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: redraft": {
+      "main": [
+        [
+          {
+            "node": "Build check 2 prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build check 2 prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini: check 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: check 2": {
+      "main": [
+        [
+          {
+            "node": "Final pick",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop log rows": {
+      "main": [
+        [
+          {
+            "node": "Append drops to Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final pick": {
+      "main": [
+        [
+          {
+            "node": "Kept only",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Drop log rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download background": {
+      "main": [
+        [
+          {
+            "node": "Attach background",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach background": {
+      "main": [
+        [
+          {
+            "node": "Draw card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draw card": {
+      "main": [
+        [
+          {
+            "node": "Upload card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload card": {
+      "main": [
+        [
+          {
+            "node": "Drafts row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drafts row": {
+      "main": [
+        [
+          {
+            "node": "Append to Drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Drafts": {
+      "main": [
+        [
+          {
+            "node": "Seen rows (drafted)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seen rows (drafted)": {
+      "main": [
+        [
+          {
+            "node": "Append drafted to Seen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Kept only": {
+      "main": [
+        [
+          {
+            "node": "Download background",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "O3nLvBl3V2gaKQCg",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "68530f6b-c95e-42a7-97dc-c2c67a7c9f0a",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3480a1b2f3bd88fe91354087ed664f276ee2bb386c52c68b160326bd4166c23"
+  },
+  "nodeGroups": [],
+  "id": "xgBBBqEGQGu2qV2W",
+  "tags": []
+}

@@ -1,0 +1,1301 @@
+{
+  "name": "Publish Approved",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "name": "Every 15 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        96
+      ],
+      "id": "a7db5279-1161-4a1d-bee7-aced71955c43"
+    },
+    {
+      "parameters": {},
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        288
+      ],
+      "id": "ea6b0118-e74c-42a5-9c1b-bad08dd8142f"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== PUBLISH SETTINGS =====\nreturn [{ json: {\n  DRY_RUN: false,        // true = never posts to LinkedIn, only writes a note. Set false in Phase 7.\n  startHour: 9,         // posting window (IST): from 09:00 ...\n  endHour: 21,          // ... to 21:00\n  maxPerWeek: 3,        // posts in any 7 days (PostNow = yes ignores this and the window)\n} }];"
+      },
+      "name": "Config",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        176
+      ],
+      "id": "4ab9435e-d38e-4a35-9ead-37f3345a2869"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Drafts",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "name": "Read Drafts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        176
+      ],
+      "id": "5f89da49-f80d-4054-84ab-35de5efe4824",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Approved rows without ApprovedAt get the current time (keeps the posting order fair).\nconst now = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 16);\nreturn $input.all().map(i => i.json)\n  .filter(r => r.ID && r.Status === 'Approved' && !r.ApprovedAt)\n  .map(r => ({ json: { ID: r.ID, ApprovedAt: now } }));"
+      },
+      "name": "Needs ApprovedAt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        0
+      ],
+      "id": "684f1cfb-9395-4b50-9768-f933c911b399"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Drafts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Write ApprovedAt",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        0
+      ],
+      "id": "c4d55f76-1967-4f0f-b929-237d71527ff5",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Choose at most ONE approved row to post now.\nconst cfg = $('Config').first().json;\nconst rows = $('Read Drafts').all().map(i => i.json).filter(r => r.ID);\nconst tz = { timeZone: 'Asia/Kolkata' };\nconst nowStr = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 16);\nconst today = nowStr.slice(0, 10);\nconst hour = Number(nowStr.slice(11, 13));\nconst DRY = /^DRY RUN (\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d)/;\n// \"Done\" = really posted, or (in dry-run mode) already dry-run posted.\nconst doneAt = r => r.Status === 'Posted' ? String(r.PostedAt || '')\n  : (cfg.DRY_RUN && DRY.test(String(r.Notes || '')) ? String(r.Notes).match(DRY)[1] : null);\nconst done = rows.filter(r => doneAt(r));\nconst postedToday = done.some(r => doneAt(r).slice(0, 10) === today);\nconst weekAgo = Date.now() - 7 * 86400e3;\nconst postedWeek = done.filter(r => Date.parse(doneAt(r).replace(' ', 'T') + ':00+05:30') > weekAgo\n  || Date.parse(doneAt(r)) > weekAgo).length;\nconst queue = rows.filter(r => r.Status === 'Approved' && !r.PostedAt && !doneAt(r))\n  .sort((a, b) => String(a.ApprovedAt || nowStr).localeCompare(String(b.ApprovedAt || nowStr)));\nconst urgent = queue.find(r => String(r.PostNow).toLowerCase() === 'yes');\nconst inWindow = hour >= cfg.startHour && hour < cfg.endHour;\nconst pick = urgent || (!postedToday && postedWeek < cfg.maxPerWeek && inWindow ? queue[0] : null);\nif (!pick) return [];\nconst duplicate = rows.some(r => r.Status === 'Posted' && r.SourceURL === pick.SourceURL);\nreturn [{ json: { ...pick, duplicate } }];"
+      },
+      "name": "Pick one",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        288
+      ],
+      "id": "06fddf68-ee77-47a6-8044-ca12d9cbe13b"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "Duplicate?",
+              "leftValue": "={{ $json.duplicate }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        288
+      ],
+      "id": "07c067b6-d44c-44ce-8b57-603ef8bef6ad"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nreturn [{ json: { ID: r.ID, Status: 'Rejected', Notes: 'already posted (same SourceURL)' + (r.Notes ? ' | ' + r.Notes : '') } }];"
+      },
+      "name": "Reject duplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1104,
+        176
+      ],
+      "id": "73107c10-da86-4f52-8095-74ce9ad4fcdd"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Drafts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CreatedAt",
+              "displayName": "CreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "StoryTitle",
+              "displayName": "StoryTitle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SourceURL",
+              "displayName": "SourceURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Publisher",
+              "displayName": "Publisher",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "VerifiedHow",
+              "displayName": "VerifiedHow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "RelevanceScore",
+              "displayName": "RelevanceScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "QualityScore",
+              "displayName": "QualityScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Draft",
+              "displayName": "Draft",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "EditedText",
+              "displayName": "EditedText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ImageURL",
+              "displayName": "ImageURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ApprovedAt",
+              "displayName": "ApprovedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostNow",
+              "displayName": "PostNow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostedAt",
+              "displayName": "PostedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LinkedInPostId",
+              "displayName": "LinkedInPostId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Write rejected",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1328,
+        176
+      ],
+      "id": "91f8b4b7-cd1f-46ff-afdd-b462b8a27ab6",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "DRY_RUN?",
+              "leftValue": "={{ $('Config').first().json.DRY_RUN }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "DRY_RUN?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1104,
+        384
+      ],
+      "id": "4ead1887-dc33-438e-a393-df9cc27f09f7"
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nreturn [{ json: { ID: r.ID, Notes: `DRY RUN ${new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 16)}: would post now` + (r.Notes ? ' | ' + r.Notes : '') } }];"
+      },
+      "name": "Dry-run note",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        304
+      ],
+      "id": "6aeeb7e8-b0f3-43dd-b3a7-152c1f7e2bdf"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Drafts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CreatedAt",
+              "displayName": "CreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "StoryTitle",
+              "displayName": "StoryTitle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SourceURL",
+              "displayName": "SourceURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Publisher",
+              "displayName": "Publisher",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "VerifiedHow",
+              "displayName": "VerifiedHow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "RelevanceScore",
+              "displayName": "RelevanceScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "QualityScore",
+              "displayName": "QualityScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Draft",
+              "displayName": "Draft",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "EditedText",
+              "displayName": "EditedText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ImageURL",
+              "displayName": "ImageURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ApprovedAt",
+              "displayName": "ApprovedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostNow",
+              "displayName": "PostNow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostedAt",
+              "displayName": "PostedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LinkedInPostId",
+              "displayName": "LinkedInPostId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Write dry-run note",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1536,
+        304
+      ],
+      "id": "54e961fc-dc39-443b-9782-ecc03a3e8ed5",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Text = EditedText if filled, else Draft. Image = Drive file id from ImageURL.\nconst r = $input.first().json;\nconst text = String(r.EditedText || '').trim() || String(r.Draft || '').trim();\nconst m = String(r.ImageURL || '').match(/\\/d\\/([\\w-]+)|[?&]id=([\\w-]+)/);\nreturn [{ json: { ID: r.ID, Notes: r.Notes || '', text, imageFileId: m ? (m[1] || m[2]) : '' } }];"
+      },
+      "name": "Prep post",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        480
+      ],
+      "id": "54f1efe3-c950-4f89-81c9-22b8afceef44"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hasimg",
+              "leftValue": "={{ $json.imageFileId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Has image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1536,
+        480
+      ],
+      "id": "308d130f-8834-4d7e-809d-5f4f16e499cc"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.imageFileId }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "name": "Download card",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1760,
+        400
+      ],
+      "id": "0ecb0ede-9972-4063-8a9b-8ce3c80d2889",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "LWoSBslIxoYEOuuM",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "person": "cxGHLt0cg_",
+        "text": "={{ $('Prep post').first().json.text }}",
+        "shareMediaCategory": "IMAGE",
+        "additionalFields": {
+          "visibility": "PUBLIC"
+        }
+      },
+      "name": "LinkedIn: post with image",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        1984,
+        400
+      ],
+      "id": "080165b6-ad7b-4e20-854e-1dd3547535db",
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "GssXYA3ENU5joAWf",
+          "name": "LinkedIn account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "person": "cxGHLt0cg_",
+        "text": "={{ $('Prep post').first().json.text }}",
+        "additionalFields": {
+          "visibility": "PUBLIC"
+        }
+      },
+      "name": "LinkedIn: post text only",
+      "type": "n8n-nodes-base.linkedIn",
+      "typeVersion": 1,
+      "position": [
+        1984,
+        608
+      ],
+      "id": "25bdd16d-8a7d-466e-b3b1-f27f87813db5",
+      "credentials": {
+        "linkedInOAuth2Api": {
+          "id": "GssXYA3ENU5joAWf",
+          "name": "LinkedIn account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// LinkedIn answered OK: mark the row Posted.\nconst p = $('Prep post').first().json;\nconst res = $input.first().json || {};\nconst id = res.urn || res.id || res.postId || res['x-restli-id'] || '';\nreturn [{ json: { ID: p.ID, Status: 'Posted', PostedAt: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }).slice(0, 16), LinkedInPostId: String(id) } }];"
+      },
+      "name": "Mark posted",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        400
+      ],
+      "id": "d76338d2-6d5a-47bc-98ce-87c3c1c53163"
+    },
+    {
+      "parameters": {
+        "jsCode": "// LinkedIn refused: mark the row Error with the message (fix it, then set Status back to Approved).\nconst p = $('Prep post').first().json;\nconst e = $input.first().json;\nconst msg = e.error?.message || e.message || JSON.stringify(e).slice(0, 300);\nreturn [{ json: { ID: p.ID, Status: 'Error', Notes: 'LinkedIn error: ' + msg + (p.Notes ? ' | ' + p.Notes : '') } }];"
+      },
+      "name": "Mark error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2256,
+        624
+      ],
+      "id": "f999d440-1859-4f33-a0d4-e3c24ec8d1b4"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1GLGzeiPJRKxNBkvgWYuqyBHMg0SZFPTrFzGGWWaMtd4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Drafts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "CreatedAt",
+              "displayName": "CreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "StoryTitle",
+              "displayName": "StoryTitle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "SourceURL",
+              "displayName": "SourceURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Publisher",
+              "displayName": "Publisher",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "VerifiedHow",
+              "displayName": "VerifiedHow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "RelevanceScore",
+              "displayName": "RelevanceScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "QualityScore",
+              "displayName": "QualityScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Draft",
+              "displayName": "Draft",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "EditedText",
+              "displayName": "EditedText",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ImageURL",
+              "displayName": "ImageURL",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "ApprovedAt",
+              "displayName": "ApprovedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostNow",
+              "displayName": "PostNow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "PostedAt",
+              "displayName": "PostedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "LinkedInPostId",
+              "displayName": "LinkedInPostId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Notes",
+              "displayName": "Notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "name": "Write result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2480,
+        496
+      ],
+      "id": "899d608d-f34c-4a0c-a87e-4c165e736248",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "DoBaK0es0MvnuBGs",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 15 min": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Read Drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Drafts": {
+      "main": [
+        [
+          {
+            "node": "Needs ApprovedAt",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pick one",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs ApprovedAt": {
+      "main": [
+        [
+          {
+            "node": "Write ApprovedAt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick one": {
+      "main": [
+        [
+          {
+            "node": "Duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Reject duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DRY_RUN?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reject duplicate": {
+      "main": [
+        [
+          {
+            "node": "Write rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DRY_RUN?": {
+      "main": [
+        [
+          {
+            "node": "Dry-run note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prep post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dry-run note": {
+      "main": [
+        [
+          {
+            "node": "Write dry-run note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep post": {
+      "main": [
+        [
+          {
+            "node": "Has image?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has image?": {
+      "main": [
+        [
+          {
+            "node": "Download card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LinkedIn: post text only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download card": {
+      "main": [
+        [
+          {
+            "node": "LinkedIn: post with image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn: post with image": {
+      "main": [
+        [
+          {
+            "node": "Mark posted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LinkedIn: post text only": {
+      "main": [
+        [
+          {
+            "node": "Mark posted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark posted": {
+      "main": [
+        [
+          {
+            "node": "Write result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark error": {
+      "main": [
+        [
+          {
+            "node": "Write result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "32852e5a-aedf-4b0b-9029-76f407b9cf24",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a3480a1b2f3bd88fe91354087ed664f276ee2bb386c52c68b160326bd4166c23"
+  },
+  "nodeGroups": [],
+  "id": "JBJ7VduCPO3xKQhV",
+  "tags": []
+}
