@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="960" viewBox="0 0 1400 960" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#94A3B8"/>
+    </marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#38BDF8"/>
+    </marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#34D399"/>
+    </marker>
+    <style>
+      .t{fill:#F8FAFC;font-size:15px;font-weight:600}
+      .s{fill:#94A3B8;font-size:12.5px}
+      .h{fill:#F8FAFC;font-size:26px;font-weight:700}
+      .sec{fill:#38BDF8;font-size:12px;font-weight:700;letter-spacing:2px}
+      .lbl{fill:#CBD5E1;font-size:11.5px}
+      .box{fill:#1E293B;stroke:#334155;stroke-width:1.2}
+      .step{fill:#0F172A;stroke:#334155;stroke-width:1}
+      .ln{stroke:#94A3B8;stroke-width:1.6;fill:none}
+      .lb{stroke:#38BDF8;stroke-width:1.8;fill:none}
+      .lg{stroke:#34D399;stroke-width:1.8;fill:none}
+    </style>
+  </defs>
+
+  <rect width="1400" height="960" fill="#0B1120"/>
+  <text x="40" y="54" class="h">n8n LinkedIn AI-News Automation — Architecture</text>
+  <text x="40" y="80" class="s">Self-hosted on a laptop with Docker · human approval before every post · max 1 post/day, 3/week, 09:00–21:00 IST</text>
+
+  <!-- ===== SOURCES ===== -->
+  <text x="40" y="128" class="sec">NEWS SOURCES</text>
+  <rect x="40" y="142" width="220" height="74" rx="10" class="box"/>
+  <text x="56" y="170" class="t">Microsoft blogs (RSS)</text>
+  <text x="56" y="192" class="s">Fabric · Azure updates · tier 1</text>
+  <rect x="40" y="230" width="220" height="74" rx="10" class="box"/>
+  <text x="56" y="258" class="t">Vendor &amp; tech RSS</text>
+  <text x="56" y="280" class="s">Databricks · Snowflake · …</text>
+  <rect x="40" y="318" width="220" height="74" rx="10" class="box"/>
+  <text x="56" y="346" class="t">Google News RSS</text>
+  <text x="56" y="368" class="s">AI + data-engineering queries</text>
+
+  <!-- ===== DOCKER / N8N ===== -->
+  <rect x="300" y="110" width="760" height="720" rx="16" fill="#111827" stroke="#38BDF8" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <text x="322" y="138" class="sec">LAPTOP · DOCKER · n8n (localhost:5678)</text>
+
+  <!-- Workflow 1 -->
+  <rect x="322" y="152" width="716" height="330" rx="12" class="box"/>
+  <text x="342" y="180" class="t">① Collect &amp; Draft</text>
+  <text x="500" y="180" class="s">trigger: n8n start + hourly check · runs once a day</text>
+
+  <rect x="342" y="198" width="160" height="62" rx="8" class="step"/>
+  <text x="354" y="222" class="t" style="font-size:13.5px">Fetch &amp; normalise</text>
+  <text x="354" y="242" class="s">RSS Read · clean fields</text>
+
+  <rect x="522" y="198" width="160" height="62" rx="8" class="step"/>
+  <text x="534" y="222" class="t" style="font-size:13.5px">Filter &amp; verify</text>
+  <text x="534" y="242" class="s">48 h · dedupe · verify</text>
+
+  <rect x="702" y="198" width="150" height="62" rx="8" class="step"/>
+  <text x="714" y="222" class="t" style="font-size:13.5px">Queue cap</text>
+  <text x="714" y="242" class="s">≤ 6 pending · 2/run</text>
+
+  <rect x="872" y="198" width="150" height="62" rx="8" class="step"/>
+  <text x="884" y="222" class="t" style="font-size:13.5px">Relevance score</text>
+  <text x="884" y="242" class="s">Gemini · keep ≥ 7</text>
+
+  <rect x="872" y="290" width="150" height="62" rx="8" class="step"/>
+  <text x="884" y="314" class="t" style="font-size:13.5px">Fetch article</text>
+  <text x="884" y="334" class="s">HTTP · text extract</text>
+
+  <rect x="682" y="290" width="170" height="62" rx="8" class="step"/>
+  <text x="694" y="314" class="t" style="font-size:13.5px">Draft post</text>
+  <text x="694" y="334" class="s">Gemini · Vikki's voice</text>
+
+  <rect x="482" y="290" width="180" height="62" rx="8" class="step"/>
+  <text x="494" y="314" class="t" style="font-size:13.5px">Quality check</text>
+  <text x="494" y="334" class="s">scores ≥ 7 · 1 redraft</text>
+
+  <rect x="342" y="290" width="120" height="62" rx="8" class="step"/>
+  <text x="354" y="314" class="t" style="font-size:13.5px">Final pick</text>
+  <text x="354" y="334" class="s">add source link</text>
+
+  <rect x="342" y="382" width="200" height="62" rx="8" class="step"/>
+  <text x="354" y="406" class="t" style="font-size:13.5px">Render card</text>
+  <text x="354" y="426" class="s">Edit Image · 1200×1200</text>
+
+  <rect x="562" y="382" width="200" height="62" rx="8" class="step"/>
+  <text x="574" y="406" class="t" style="font-size:13.5px">Save draft</text>
+  <text x="574" y="426" class="s">Drafts row · Status Pending</text>
+
+  <rect x="782" y="382" width="240" height="62" rx="8" class="step"/>
+  <text x="794" y="406" class="t" style="font-size:13.5px">Log drops · mark Seen</text>
+  <text x="794" y="426" class="s">every reason recorded</text>
+
+  <path d="M502 229 H518" class="ln" marker-end="url(#a)"/>
+  <path d="M682 229 H698" class="ln" marker-end="url(#a)"/>
+  <path d="M852 229 H868" class="ln" marker-end="url(#a)"/>
+  <path d="M947 260 V286" class="ln" marker-end="url(#a)"/>
+  <path d="M872 321 H856" class="ln" marker-end="url(#a)"/>
+  <path d="M682 321 H666" class="ln" marker-end="url(#a)"/>
+  <path d="M482 321 H466" class="ln" marker-end="url(#a)"/>
+  <path d="M402 352 V378" class="ln" marker-end="url(#a)"/>
+  <path d="M542 413 H558" class="ln" marker-end="url(#a)"/>
+  <path d="M762 413 H778" class="ln" marker-end="url(#a)"/>
+
+  <!-- Workflow 2 -->
+  <rect x="322" y="500" width="716" height="170" rx="12" class="box"/>
+  <text x="342" y="528" class="t">② Publish Approved</text>
+  <text x="512" y="528" class="s">trigger: every 15 min</text>
+
+  <rect x="342" y="546" width="160" height="62" rx="8" class="step"/>
+  <text x="354" y="570" class="t" style="font-size:13.5px">Read approvals</text>
+  <text x="354" y="590" class="s">stamp ApprovedAt</text>
+
+  <rect x="522" y="546" width="170" height="62" rx="8" class="step"/>
+  <text x="534" y="570" class="t" style="font-size:13.5px">Pick one</text>
+  <text x="534" y="590" class="s">window · 1/day · 3/week</text>
+
+  <rect x="712" y="546" width="140" height="62" rx="8" class="step"/>
+  <text x="724" y="570" class="t" style="font-size:13.5px">Guards</text>
+  <text x="724" y="590" class="s">duplicate · DRY_RUN</text>
+
+  <rect x="872" y="546" width="150" height="62" rx="8" class="step"/>
+  <text x="884" y="570" class="t" style="font-size:13.5px">Post + update</text>
+  <text x="884" y="590" class="s">Posted / Error</text>
+
+  <text x="342" y="640" class="s">PostNow = yes skips the time window and limits · text = EditedText or Draft</text>
+
+  <path d="M502 577 H518" class="ln" marker-end="url(#a)"/>
+  <path d="M692 577 H708" class="ln" marker-end="url(#a)"/>
+  <path d="M852 577 H868" class="ln" marker-end="url(#a)"/>
+
+  <!-- Workflow 3 -->
+  <rect x="322" y="688" width="716" height="122" rx="12" class="box"/>
+  <text x="342" y="716" class="t">③ Housekeeping &amp; Alerts</text>
+  <text x="560" y="716" class="s">error trigger + daily run</text>
+  <rect x="342" y="732" width="215" height="58" rx="8" class="step"/>
+  <text x="354" y="756" class="t" style="font-size:13.5px">Error alert</text>
+  <text x="354" y="775" class="s">any failure → Log</text>
+  <rect x="572" y="732" width="215" height="58" rx="8" class="step"/>
+  <text x="584" y="756" class="t" style="font-size:13.5px">LinkedIn token check</text>
+  <text x="584" y="775" class="s">warn from day 50 of 60</text>
+  <rect x="802" y="732" width="220" height="58" rx="8" class="step"/>
+  <text x="814" y="756" class="t" style="font-size:13.5px">Seen cleanup</text>
+  <text x="814" y="775" class="s">delete rows &gt; 60 days</text>
+
+  <!-- ===== CLOUD SERVICES ===== -->
+  <text x="1100" y="128" class="sec">CLOUD SERVICES</text>
+  <rect x="1100" y="142" width="260" height="100" rx="10" class="box"/>
+  <text x="1116" y="170" class="t">Google Gemini API</text>
+  <text x="1116" y="192" class="s">Flash model · free tier</text>
+  <text x="1116" y="212" class="s">score · draft · quality check</text>
+
+  <rect x="1100" y="262" width="260" height="150" rx="10" class="box"/>
+  <text x="1116" y="290" class="t">Google Sheets</text>
+  <text x="1116" y="312" class="s">Drafts — review &amp; approval queue</text>
+  <text x="1116" y="332" class="s">Seen — dedupe memory</text>
+  <text x="1116" y="352" class="s">TrustedSources — truth-check list</text>
+  <text x="1116" y="372" class="s">Log — drops, errors, warnings</text>
+
+  <rect x="1100" y="432" width="260" height="90" rx="10" class="box"/>
+  <text x="1116" y="460" class="t">Google Drive</text>
+  <text x="1116" y="482" class="s">card background template</text>
+  <text x="1116" y="502" class="s">LinkedIn cards (PNG per post)</text>
+
+  <rect x="1100" y="542" width="260" height="90" rx="10" class="box"/>
+  <text x="1116" y="570" class="t">LinkedIn API</text>
+  <text x="1116" y="592" class="s">Share on LinkedIn · OAuth2</text>
+  <text x="1116" y="612" class="s">posts to Vikki's profile</text>
+
+  <rect x="1100" y="652" width="260" height="78" rx="10" class="box"/>
+  <text x="1116" y="680" class="t">GitHub</text>
+  <text x="1116" y="702" class="s">workflow backups · privacy page</text>
+
+  <!-- ===== HUMAN ===== -->
+  <rect x="40" y="560" width="220" height="150" rx="12" fill="#052E2B" stroke="#34D399" stroke-width="1.5"/>
+  <text x="56" y="590" class="t">Vikki (phone / laptop)</text>
+  <text x="56" y="614" class="s">reads Pending drafts</text>
+  <text x="56" y="634" class="s">edits in EditedText</text>
+  <text x="56" y="654" class="s">sets Approved / Rejected</text>
+  <text x="56" y="674" class="s">PostNow = yes to post now</text>
+  <text x="56" y="696" class="s" style="fill:#34D399">≈ 2 min a day</text>
+
+  <!-- ===== ARROWS: sources -> n8n ===== -->
+  <path d="M260 179 H290 V229 H338" class="lb" marker-end="url(#b)"/>
+  <path d="M260 267 H290" class="lb"/>
+  <path d="M260 355 H290 V229" class="lb"/>
+
+  <!-- n8n <-> services (from container edge) -->
+  <path d="M1062 192 H1096" class="lb" marker-start="url(#b)" marker-end="url(#b)"/>
+  <text x="1079" y="184" class="lbl" text-anchor="middle">API</text>
+  <path d="M1062 337 H1096" class="lb" marker-start="url(#b)" marker-end="url(#b)"/>
+  <text x="1079" y="329" class="lbl" text-anchor="middle">rows</text>
+  <path d="M1062 477 H1096" class="lb" marker-start="url(#b)" marker-end="url(#b)"/>
+  <text x="1079" y="469" class="lbl" text-anchor="middle">PNG</text>
+  <path d="M1062 587 H1096" class="lg" marker-end="url(#g)"/>
+  <text x="1079" y="579" class="lbl" text-anchor="middle" style="fill:#34D399">post</text>
+  <path d="M1062 691 H1096" class="ln" stroke-dasharray="4 4" marker-end="url(#a)"/>
+  <text x="1079" y="683" class="lbl" text-anchor="middle">export</text>
+
+  <!-- Human <-> Sheets (routed around the right side) -->
+  <path d="M150 710 V870 H1385 V337 H1366" class="lg" marker-end="url(#g)"/>
+  <text x="720" y="892" class="lbl" text-anchor="middle" style="fill:#34D399">approve on phone (Google Sheets app) — nothing is posted without this step</text>
+
+  <!-- legend -->
+  <g transform="translate(40,915)">
+    <path d="M0 0 H30" class="lb" marker-end="url(#b)"/><text x="40" y="4" class="lbl">data flow</text>
+    <path d="M140 0 H170" class="lg" marker-end="url(#g)"/><text x="180" y="4" class="lbl">human approval &amp; publishing</text>
+    <path d="M400 0 H430" class="ln" marker-end="url(#a)"/><text x="440" y="4" class="lbl">internal step / file</text>
+  </g>
+</svg>
